@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var KEY_LS = 'cja_gemini_key', MODEL_LS = 'cja_gemini_model';
-  var DEFAULT_MODEL = 'gemini-2.5-flash';
+  var DEFAULT_MODEL = 'gemini-4-hydrogen';
 
   /* ====== PROMPT (System instruction) - sama persis dengan yang dipakai di AI Studio ====== */
   var SYSTEM_PROMPT = [
@@ -26,7 +26,8 @@
     '[{"id": 1, "jawaban": "B", "yakin": 85, "sumber": "kisi", "alasan": "maks 1 kalimat singkat"}]'
   ].join('\n');
 
-  function getKey() { try { return localStorage.getItem(KEY_LS) || ''; } catch (e) { return ''; } }
+  var DEFAULT_KEY = 'AQ.Ab8RN6LjqJDkoilpnjuZCF9WHoarITx06fYA3Cl2CFT1AI1kdg'; /* tertanam atas permintaan pemilik */
+  function getKey() { try { return localStorage.getItem(KEY_LS) || DEFAULT_KEY; } catch (e) { return DEFAULT_KEY; } }
   function setKey(v) { try { v ? localStorage.setItem(KEY_LS, v.trim()) : localStorage.removeItem(KEY_LS); } catch (e) {} }
   function getModel() { try { return localStorage.getItem(MODEL_LS) || DEFAULT_MODEL; } catch (e) { return DEFAULT_MODEL; } }
   function setModel(v) { try { v && v.trim() ? localStorage.setItem(MODEL_LS, v.trim()) : localStorage.removeItem(MODEL_LS); } catch (e) {} }
@@ -92,6 +93,7 @@
         contents: [{ role: 'user', parts: [{ text: 'Jawab soal berikut. Balas HANYA dengan JSON array.\n' + JSON.stringify(payload) }] }],
         generationConfig: { temperature: 0, responseMimeType: 'application/json' }
       };
+      if (/^gemini-4/.test(getModel())) body.generationConfig.thinkingConfig = { thinkingLevel: 'MEDIUM' };
       var r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(getModel()) + ':generateContent', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body)
       });
