@@ -26,7 +26,7 @@
     '[{"id": 1, "jawaban": "B", "yakin": 85, "sumber": "kisi", "alasan": "maks 1 kalimat singkat"}]'
   ].join('\n');
 
-  var DEFAULT_KEY = 'AQ.Ab8RN6LjqJDkoilpnjuZCF9WHoarITx06fYA3Cl2CFT1AI1kdg'; /* tertanam atas permintaan pemilik */
+  var DEFAULT_KEY = ''; /* sengaja kosong: jangan tanam API key di repo publik */
   function getKey() { try { return localStorage.getItem(KEY_LS) || DEFAULT_KEY; } catch (e) { return DEFAULT_KEY; } }
   function setKey(v) { try { v ? localStorage.setItem(KEY_LS, v.trim()) : localStorage.removeItem(KEY_LS); } catch (e) {} }
   function getModel() { try { return localStorage.getItem(MODEL_LS) || DEFAULT_MODEL; } catch (e) { return DEFAULT_MODEL; } }
@@ -100,7 +100,7 @@
       if (!r.ok) {
         var msg = ''; try { msg = (await r.json()).error.message; } catch (e) {}
         if (r.status === 429) throw new Error('Kuota AI habis atau terlalu cepat (429). Tunggu sebentar lalu coba lagi.');
-        if ((r.status === 400 && /api key/i.test(msg)) || r.status === 401 || r.status === 403) { setKey(''); throw new Error('API key ditolak. Isi ulang API key.'); }
+        if ((r.status === 400 && /api key/i.test(msg)) || r.status === 401 || r.status === 403) { throw new Error('API key ditolak oleh Google (' + r.status + '): ' + (msg || 'tanpa pesan').slice(0, 140)); }
         if (r.status === 404) throw new Error('Model "' + getModel() + '" tidak ditemukan. Ganti nama model di pengaturan.');
         throw new Error('AI error ' + r.status + (msg ? ': ' + msg.slice(0, 120) : ''));
       }
