@@ -1,5 +1,5 @@
 /* CARI JAWABAN ALFA - pembantu di halaman latihan.
-   Menampilkan jawaban dari bank soal di bawah tiap soal. TIDAK mengeklik / mengisi jawaban,
+   Menampilkan jawaban kisi-kisi (hanya bila soal 100% sama persis) di bawah tiap soal; soal lain dijawab AI Gemini. TIDAK mengeklik / mengisi jawaban,
    kamu tetap memilih sendiri. Dimuat lewat bookmark (lihat petunjuk). Butuh bank.js di folder yang sama. */
 (function(){
 var cs=document.currentScript,BASE=cs&&cs.src?cs.src.replace(/[^\/]*$/,''):'';
@@ -12,22 +12,33 @@ if(!window.__cjaIdx){var exact=new Map(),inv=new Map(),toks=[];
 B.forEach(function(e,i){var k=N(e[0]);(exact.get(k)||exact.set(k,[]).get(k)).push(i);var t=new Set(k.split(' ').filter(function(w){return w.length>2}));toks.push(t);t.forEach(function(w){(inv.get(w)||inv.set(w,[]).get(w)).push(i)})});
 window.__cjaIdx={exact:exact,inv:inv,toks:toks}}
 var X=window.__cjaIdx;
-function fuzzy(p,thr){thr=thr==null?.7:thr;var q=new Set(N(p.stem).split(' ').filter(function(w){return w.length>2}));if(!q.size)return[];var sc=new Map();
+/* Soal mirip hanya dipakai sebagai BAHAN PERTIMBANGAN untuk AI, tidak pernah ditampilkan sebagai jawaban kisi-kisi. */
+function fuzzy(p,thr){thr=thr==null?.35:thr;var q=new Set(N(p.stem).split(' ').filter(function(w){return w.length>2}));if(!q.size)return[];var sc=new Map();
 q.forEach(function(w){var l=X.inv.get(w);if(!l)return;var idf=Math.log(1+B.length/l.length);l.forEach(function(i){sc.set(i,(sc.get(i)||0)+idf)})});
 var r=Array.from(sc.entries()).sort(function(a,b){return b[1]-a[1]}).slice(0,150).map(function(x){var i=x[0],t=X.toks[i],c=0;q.forEach(function(w){if(t.has(w))c++});var d=2*c/(q.size+t.size);
 if(p.opts.length&&B[i][1].length){var a=new Set(B[i][1].map(N));d=d*.8+.2*p.opts.filter(function(o){return a.has(N(o))}).length/Math.max(p.opts.length,B[i][1].length)}return[i,d]});
 return r.sort(function(a,b){return b[1]-a[1]}).filter(function(x){return x[1]>=thr}).slice(0,3)}
-function solve(p){var cands,kind,pct=100,ex=X.exact.get(N(p.stem));
-if(ex){cands=ex;kind='exact'}else{var f=fuzzy(p);if(!f.length)return{nf:1};cands=f.map(function(x){return x[0]});kind='fuzzy';pct=Math.round(f[0][1]*100)}
-var ok=optKey(p.opts);
+/* Kisi-kisi hanya dipakai bila teks soal SAMA PERSIS (100%). Selain itu: {nf:1}. */
+function solve(p){var cands=X.exact.get(N(p.stem));
+if(!cands)return{nf:1};
+var ok=optKey(p.opts),same=cands.filter(function(i){return optKey(B[i][1])===ok});
+if(same.length)cands=same;
 if(!p.opts.length){var g={};cands.forEach(function(i){B[i][2].forEach(function(a){var c=canon(a[0])||N(a[0]);g[c]=g[c]||{t:canon(a[0])==='T'?'Benar':canon(a[0])==='F'?'Salah':a[0],n:0};g[c].n+=a[1].length})});
-var l=Object.values(g).sort(function(a,b){return b.n-a.n});return{kind:kind,pct:pct,txt:l[0].t,conf:l.length>1}}
+var l=Object.values(g).sort(function(a,b){return b.n-a.n});if(!l.length)return{nf:1};return{txt:l[0].t,conf:l.length>1,alt:l.slice(1).map(function(x){return x.t})}}
 function match(o,t){var a=N(o),b=N(t);if(a===b)return 1;var c1=canon(o);if(c1&&c1===canon(t))return 1;return 0}
 var sc=p.opts.map(function(o){var s=0,pre=0,no=N(o);cands.forEach(function(i){var w=optKey(B[i][1])===ok?3:1;B[i][2].forEach(function(a){if(match(o,a[0]))s+=w*a[1].length;else{var nt=N(a[0]);if(nt.length>=4&&no.indexOf(nt)===0)pre+=w*a[1].length*.5}})});return s||pre*.01});
-var mx=Math.max.apply(null,sc);if(mx<=0)return{kind:kind,pct:pct,miss:1};
-var top=[],alt=[];sc.forEach(function(s,i){if(s===mx)top.push(i);else if(s>0)alt.push(i)});return{kind:kind,pct:pct,top:top,alt:alt,conf:top.length>1||alt.length>0}}
+var mx=Math.max.apply(null,sc);if(!(mx>0))return{miss:cands.map(function(i){return B[i][2].map(function(a){return a[0]}).join(' / ')}).join(' | ')};
+var top=[],alt=[];sc.forEach(function(s,i){if(s===mx)top.push(i);else if(s>0)alt.push(i)});return{top:top,alt:alt,conf:top.length>1||alt.length>0}}
 window.__cja={solve:solve};
 var L='ABCDEFGH';
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+/* ---------- tampilan ---------- */
+if(!document.getElementById('cja-css')){var st0=document.createElement('style');st0.id='cja-css';
+st0.textContent='@keyframes cjaspin{to{transform:rotate(360deg)}}.cja-spin{display:inline-block;width:14px;height:14px;border:3px solid #94a3b8;border-top-color:#2563eb;border-radius:50%;animation:cjaspin .8s linear infinite;vertical-align:-2px;margin-right:8px}.cja-box button{font:700 13px system-ui,sans-serif}';
+document.head.appendChild(st0)}
+var TONE={ok:{bg:'#ecfdf5',bd:'#059669',tx:'#064e3b',ob:'#bbf7d0',oc:'#15803d'},warn:{bg:'#fffbeb',bd:'#d97706',tx:'#78350f',ob:'#fde68a',oc:'#b45309'},
+ai:{bg:'#eff6ff',bd:'#2563eb',tx:'#1e3a8a',ob:'#bfdbfe',oc:'#1d4ed8'},load:{bg:'#f1f5f9',bd:'#64748b',tx:'#334155'},err:{bg:'#fef2f2',bd:'#dc2626',tx:'#7f1d1d'}};
 function optText(el){var lab=el.querySelector('.flex-fill')||el.querySelector('label')||el;var c=lab.cloneNode(true);var n=c.querySelector('.answernumber');if(n)n.remove();return c.textContent.replace(/^\s*[a-hA-H][\.\)]\s*/,'').replace(/\s+/g,' ').trim()}
 function getEls(q){var a=q.querySelector('.answer'),els=[];
 if(a)els=Array.prototype.filter.call(a.children,function(c){return c.querySelector&&c.querySelector('input')});
@@ -36,49 +47,87 @@ return els}
 function cleanup(q){q.querySelectorAll('.cja-box,.cja-badge').forEach(function(x){x.remove()});
 q.querySelectorAll('[data-cja-style]').forEach(function(x){x.style.cssText=x.getAttribute('data-cja-style');x.removeAttribute('data-cja-style')})}
 function keep(el){if(!el.hasAttribute('data-cja-style'))el.setAttribute('data-cja-style',el.style.cssText||'')}
-function mark(el,ok,letter){keep(el);
-el.style.cssText=(el.style.cssText||'')+';background:'+(ok?'#86efac':'#fde68a')+' !important;outline:3px solid '+(ok?'#15803d':'#b45309')+';border-radius:10px;font-weight:700 !important;opacity:1 !important';
+function resetOpts(x){x.els.forEach(function(el){if(el.hasAttribute('data-cja-style')){el.style.cssText=el.getAttribute('data-cja-style');el.removeAttribute('data-cja-style')}var b=el.querySelector('.cja-badge');if(b)b.remove()})}
+function mark(el,tn,letter){var t=TONE[tn];keep(el);
+el.style.cssText=(el.style.cssText||'')+';background:'+t.ob+' !important;color:#111827 !important;outline:3px solid '+t.oc+';border-radius:10px;font-weight:700 !important;opacity:1 !important';
 var b=document.createElement('span');b.className='cja-badge';b.textContent=letter;
-b.style.cssText='display:inline-block;min-width:30px;text-align:center;margin-right:8px;padding:2px 8px;border-radius:8px;color:#fff;background:'+(ok?'#15803d':'#b45309')+';font:800 18px system-ui,sans-serif';
+b.style.cssText='display:inline-block;min-width:30px;text-align:center;margin-right:8px;padding:2px 8px;border-radius:8px;color:#fff;background:'+t.oc+';font:800 18px system-ui,sans-serif';
 el.insertBefore(b,el.firstChild)}
 function dim(el){keep(el);el.style.cssText=(el.style.cssText||'')+';opacity:.4'}
-function aiBox(q,els,opts,a){
-var ix=window.CJA_AI.pick(a.jawaban,opts),h,tag='🤖 dari AI, BUKAN dari kisi-kisi';
-ix.forEach(function(j){keep(els[j]);els[j].style.cssText=(els[j].style.cssText||'')+';background:#bfdbfe !important;outline:3px solid #1d4ed8;border-radius:10px;font-weight:700 !important;opacity:1 !important';
-var b=document.createElement('span');b.className='cja-badge';b.textContent=L[j]+' 🤖';b.style.cssText='display:inline-block;min-width:30px;text-align:center;margin-right:8px;padding:2px 8px;border-radius:8px;color:#fff;background:#1d4ed8;font:800 18px system-ui,sans-serif';els[j].insertBefore(b,els[j].firstChild)});
-var ans=ix.length?ix.map(function(j){return L[j]}).join(' / ')+'<br>'+ix.map(function(j){return opts[j]}).join('<br>'):a.jawaban;
-h='<div style="font-size:22px;font-weight:800;line-height:1.2">🤖 '+ans+'</div><div style="font-size:12px;font-weight:600;margin-top:6px;opacity:.85">'+tag+' · yakin '+a.yakin+'% · mohon diperiksa kembali</div>'+(a.alasan?'<div style="font-size:13px;margin-top:4px">'+a.alasan.replace(/[<>&]/g,'')+'</div>':'');
-var box=document.createElement('div');box.className='cja-box';
-box.style.cssText='margin:12px 0;padding:12px 14px;border-radius:12px;font:600 16px/1.4 system-ui,sans-serif;background:#dbeafe;color:#1e3a8a;border:2px solid #1d4ed8';
-box.innerHTML=h;var an=q.querySelector('.answer'),qt=q.querySelector('.qtext');(an||qt).parentNode.insertBefore(box,(an||qt).nextSibling)}
+function chip(txt,tn){var c=(TONE[tn].oc||TONE[tn].bd);return '<span style="display:inline-block;padding:3px 10px;border-radius:99px;background:'+c+';color:#fff;font:800 11px system-ui,sans-serif;letter-spacing:.04em;margin:0 6px 8px 0">'+txt+'</span>'}
+function show(x,tn,head,body){var t=TONE[tn],box=x.box;
+if(!box){box=x.box=document.createElement('div');box.className='cja-box';var an=x.q.querySelector('.answer'),qt=x.q.querySelector('.qtext'),ref=an||qt;ref.parentNode.insertBefore(box,ref.nextSibling)}
+box.style.cssText='margin:12px 0;padding:12px 14px;border-radius:14px;border-left:6px solid '+t.bd+';background:'+t.bg+';color:'+t.tx+';font:600 15px/1.45 system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.1)';
+box.innerHTML='<div>'+head+'</div>'+body}
+var big='font-size:22px;font-weight:800;line-height:1.25;margin:2px 0 4px';
+var small='font-size:12px;font-weight:600;margin-top:6px;opacity:.85';
+
+/* ---------- jawaban dari kisi-kisi ---------- */
+function showBank(x,r){var tie=r.top&&r.top.length>1,tn=r.conf?'warn':'ok',head=chip('🎯 KISI-KISI · 100% SAMA PERSIS',tn)+(r.conf?chip('⚠️ SUMBER BERBEDA','warn'):''),body;
+if(r.txt!==undefined){body='<div style="'+big+'">✅ '+esc(r.txt)+'</div>'+(r.conf?'<div style="'+small+'">Versi lain di kisi-kisi: '+esc(r.alt.join(', '))+'</div>':'')}
+else{x.els.forEach(function(el,k){if(r.top.indexOf(k)<0&&r.alt.indexOf(k)<0)dim(el)});
+r.top.forEach(function(j){mark(x.els[j],tie?'warn':'ok',L[j])});r.alt.forEach(function(j){mark(x.els[j],'warn',L[j])});
+body='<div style="'+big+'">✅ '+r.top.map(function(j){return L[j]}).join(' / ')+'</div><div>'+r.top.map(function(j){return esc(x.opts[j])}).join('<br>')+'</div>'+
+(r.alt.length?'<div style="'+small+'">Versi lain di kisi-kisi: '+r.alt.map(function(j){return L[j]+'. '+esc(x.opts[j])}).join('; ')+'</div>':'')}
+show(x,tn,head,body)}
+
+/* ---------- jawaban dari AI ---------- */
+function showLoading(x){show(x,'load',chip('🤖 AI','load'),'<div><span class="cja-spin"></span>Tidak ada di kisi-kisi. AI sedang menjawab…</div>')}
+function showSkip(x){show(x,'load',chip('🤷 TIDAK ADA DI KISI-KISI','load'),'<div>Belum ada jawaban. Isi API key AI lalu tekan 🔎 lagi.</div>')}
+function showErr(x,m){show(x,'err',chip('⚠️ AI GAGAL','err'),'<div>'+esc(m)+'</div><button type="button" style="margin-top:8px;border:0;border-radius:10px;padding:8px 14px;background:#dc2626;color:#fff">🔄 Coba lagi</button>');
+var b=x.box.querySelector('button');if(b)b.onclick=function(){runAI([x],0)}}
+function showAI(x,a){x.ok=1;resetOpts(x);
+var ix=window.CJA_AI.pick(a.jawaban,x.opts),low=a.yakin<50,tn=low?'warn':'ai';
+ix.forEach(function(j){mark(x.els[j],tn,L[j]+' 🤖')});
+var ans=ix.length?'<div style="'+big+'">🤖 '+ix.map(function(j){return L[j]}).join(' / ')+'</div><div>'+ix.map(function(j){return esc(x.opts[j])}).join('<br>')+'</div>':'<div style="'+big+'">🤖 '+esc(a.jawaban)+'</div>';
+var bar='<div style="height:6px;background:rgba(0,0,0,.12);border-radius:99px;margin-top:8px;overflow:hidden"><div style="height:100%;width:'+a.yakin+'%;background:'+TONE[tn].bd+'"></div></div>';
+show(x,tn,chip('🤖 JAWABAN AI · BUKAN DARI KISI-KISI',tn)+chip('YAKIN '+a.yakin+'%',tn),ans+bar+(a.alasan?'<div style="font-size:13px;margin-top:8px">'+esc(a.alasan)+'</div>':'')+'<div style="'+small+'">'+(low?'Kurang yakin, ':'')+'Mohon diperiksa kembali.</div>')}
+
+/* ---------- status melayang ---------- */
+var stEl,stT;
+function status(t,tone,tetap){if(!stEl){stEl=document.createElement('div');stEl.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:99px;font:700 14px system-ui,sans-serif;max-width:92%;box-shadow:0 6px 20px rgba(0,0,0,.35)';
+stEl.innerHTML='<span></span><b style="cursor:pointer;opacity:.7;padding:0 4px">✕</b>';stEl.lastChild.onclick=function(){stEl.remove();stEl=null};document.body.appendChild(stEl)}
+var c={ok:['#065f46','#fff'],err:['#991b1b','#fff'],warn:['#92400e','#fff'],load:['#1e293b','#fff']}[tone||'load'];
+stEl.style.background=c[0];stEl.style.color=c[1];stEl.firstChild.textContent=t;clearTimeout(stT);
+if(!tetap)stT=setTimeout(function(){if(stEl){stEl.remove();stEl=null}},9000)}
+
+/* ---------- cache jawaban AI (hemat kuota) ---------- */
+function ckey(x){return window.CJA_AI.getModel()+'|'+N(x.stem)+'#'+optKey(x.opts)}
+function cGet(){try{return JSON.parse(localStorage.getItem('cja_aic')||'{}')}catch(e){return{}}}
+function cPut(k,a){var c=cGet(),ks=Object.keys(c);if(ks.length>300)delete c[ks[0]];c[k]=a;try{localStorage.setItem('cja_aic',JSON.stringify(c))}catch(e){}}
 function loadAI(){return window.CJA_AI?Promise.resolve():muatSkrip(BASE+'ai.js?v='+Date.now())}
-function aiRun(list){
-if(!list.length)return;
-loadAI().then(function(){var k=window.CJA_AI.getKey();return k?k:window.CJA_AI.dialogKey()}).then(function(k){
-if(!k){pesan('🤖 AI dilewati: API key belum diisi');return}
-pesan('🤖 Menanyakan AI untuk '+list.length+' soal…');
-var items=list.map(function(x,i){var f=fuzzy(x.p,.35);return{id:i,stem:x.p.stem,opts:x.p.opts,ref:f.map(function(y){var e=B[y[0]];return{soal:e[0],opsi:e[1],jawaban_kisi:e[2].map(function(a){return a[0]})}})}});
-return window.CJA_AI.ask(items).then(function(ans){ans.forEach(function(a){var x=list[a.id];if(x){cleanup(x.q);aiBox(x.q,x.els,x.p.opts,a)}});pesan('🤖 AI menjawab '+ans.length+' dari '+list.length+' soal yang tidak ada di kisi-kisi')})
-}).catch(function(e){pesan('🤖 '+(e&&e.message?e.message:'AI gagal'))})}
-var qs=document.querySelectorAll('.que'),done=0,skip=0,pending=[];
+var ringkas=function(){};
+function runAI(list,tried){
+if(!list.length)return Promise.resolve();
+return loadAI().then(function(){var A=window.CJA_AI,k=A.getKey();return k?k:A.dialogKey()}).then(function(k){
+if(!k){list.forEach(function(x){if(!x.ok)showSkip(x)});status('🤖 AI dilewati: API key belum diisi','warn');return}
+var A=window.CJA_AI,c=cGet(),todo=[];
+list.forEach(function(x){var h=c[ckey(x)];if(h)showAI(x,h);else{todo.push(x);showLoading(x)}});
+if(!todo.length){ringkas();return}
+status('🤖 Menanyakan AI untuk '+todo.length+' soal…','load',1);
+var items=todo.map(function(x,i){x.aid=i;return{id:i,stem:x.stem,opts:x.opts,multi:x.multi,ref:fuzzy({stem:x.stem,opts:x.opts},.35).map(function(y){var e=B[y[0]];return{soal:e[0],opsi:e[1],jawaban_kisi:e[2].map(function(a){return a[0]})}})}});
+return A.ask(items,function(d,t){status('🤖 AI bekerja… '+d+'/'+t,'load',1)},function(baru){baru.forEach(function(a){var x=todo[a.id];if(x){cPut(ckey(x),a);showAI(x,a)}})}).then(function(){
+todo.forEach(function(x){if(!x.ok)showErr(x,'AI tidak memberi jawaban untuk soal ini.')});ringkas()})
+}).catch(function(e){var m=(e&&e.message)||'AI gagal';
+if(!tried&&/ditolak/.test(m)&&window.CJA_AI){window.CJA_AI.setKey('');status('🤖 '+m,'err',1);
+return window.CJA_AI.dialogKey().then(function(k){if(k)return runAI(list,1);list.forEach(function(x){if(!x.ok)showErr(x,m)})})}
+list.forEach(function(x){if(!x.ok)showErr(x,m)});status('🤖 '+m,'err')})}
+
+/* ---------- jalankan ---------- */
+var qs=document.querySelectorAll('.que'),pending=[],nBank=0,nTotal=0;
+if(!qs.length){status('Tidak ada soal yang terbaca di halaman ini','warn');return}
+status('🔎 Mencari jawaban…','load',1);
 qs.forEach(function(q){cleanup(q);
-var qt=q.querySelector('.qtext');if(!qt)return;
-var stem=qt.textContent.replace(/Pilih salah satu:?|Select one:?|Pilih satu atau lebih:?|Select one or more:?/gi,' ').replace(/\s+/g,' ').trim();
+var qt=q.querySelector('.qtext');if(!qt)return;nTotal++;
+var stem=qt.textContent.replace(/Pilih salah satu:?|Select one:?|Pilih satu atau lebih:?|Select one or more:?|Choose one:?/gi,' ').replace(/\s+/g,' ').trim();
 var els=[],opts=[];getEls(q).forEach(function(el){var t=optText(el);if(t){els.push(el);opts.push(t)}});
+var x={q:q,els:els,opts:opts,stem:stem,multi:!!q.querySelector('input[type=checkbox]')};
 var r=solve({stem:stem,opts:opts});
-if(r.nf||r.miss||r.kind!=='exact'){skip++;pending.push({q:q,els:els,p:{stem:stem,opts:opts}});return}
-var conf=r.conf,tie=r.top&&r.top.length>1,h;
-var tag=r.kind==='exact'?'\ud83c\udfaf sama persis':'\ud83e\uddd0 mirip '+r.pct+'%';
-if(r.txt!==undefined)h='<div style="font-size:24px;font-weight:800;line-height:1.2">\u2705 '+r.txt+'</div><div style="font-size:12px;font-weight:600;margin-top:6px;opacity:.85">'+tag+(conf?' \u00b7 \u26a0\ufe0f konflik':'')+'</div>';
-else{els.forEach(function(el,k){if(r.top.indexOf(k)<0&&r.alt.indexOf(k)<0)dim(el)});
-r.top.forEach(function(j){mark(els[j],!tie,L[j])});r.alt.forEach(function(j){mark(els[j],false,L[j])});
-h='<div style="font-size:24px;font-weight:800;line-height:1.2">\u2705 JAWABAN: '+r.top.map(function(j){return L[j]}).join(' / ')+'</div><div style="margin-top:4px">'+r.top.map(function(j){return opts[j]}).join('<br>')+'</div><div style="font-size:12px;font-weight:600;margin-top:6px;opacity:.85">'+tag+(conf?' \u00b7 \u26a0\ufe0f konflik':'')+'</div>'+(r.alt.length?'<div style="font-size:13px;font-weight:600;margin-top:6px">Versi lain di bank soal: '+r.alt.map(function(j){return L[j]+'. '+opts[j]}).join('; ')+'</div>':'')}
-var box=document.createElement('div');box.className='cja-box';
-box.style.cssText='margin:12px 0;padding:12px 14px;border-radius:12px;font:600 16px/1.4 system-ui,sans-serif;'+(conf||r.kind!=='exact'?'background:#fef3c7;color:#92400e;border:2px solid #d97706':'background:#dcfce7;color:#14532d;border:2px solid #15803d');
-box.innerHTML=h;var an=q.querySelector('.answer');(an||qt).parentNode.insertBefore(box,(an||qt).nextSibling);done++});
-var t=document.createElement('div');t.textContent=qs.length?('\u2705 '+done+' soal ditampilkan jawabannya \u00b7 '+skip+' dilewati (tidak ada di kisi-kisi, diserahkan ke AI bila API key diisi)'):'Tidak ada soal yang terbaca di halaman ini';
-t.style.cssText='position:fixed;left:50%;bottom:30px;transform:translateX(-50%);z-index:2147483647;background:#111;color:#fff;padding:10px 16px;border-radius:99px;font:600 14px system-ui,sans-serif;max-width:90%;text-align:center';
-document.body.appendChild(t);setTimeout(function(){t.remove()},3000);aiRun(pending)}
+if(r.nf||r.miss!==undefined){x.miss=r.miss;pending.push(x);return}
+showBank(x,r);nBank++});
+ringkas=function(){var ai=pending.filter(function(x){return x.ok}).length,gagal=pending.length-ai;
+status('✅ '+nBank+' dari kisi-kisi (100%)'+(pending.length?' · 🤖 '+ai+' dari AI'+(gagal?' · ⚠️ '+gagal+' belum terjawab':''):'')+' · total '+nTotal+' soal',gagal?'warn':'ok')};
+if(pending.length){status('✅ '+nBank+' dari kisi-kisi · 🤖 '+pending.length+' soal ke AI…','load',1);runAI(pending,0)}else ringkas()}
 
 var KDF=200000;
 function b64(s){var bin=atob(s),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a}

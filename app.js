@@ -38,15 +38,15 @@ return{kind,pct,top,alt,conf:top.length>1||alt.length>0,sure:kind==='exact'&&sam
 let res=[];
 function run(){const t=$('q').value.trim();if(!t){$('out').innerHTML='<div class="empty">📋 Silakan tempel soal terlebih dahulu.</div>';return}
 const ps=parseAll(t);res=ps.map(p=>{let r=solve(p);if(r.kind==='fuzzy')r={nf:1};return{p,r}});paint(1);aiFill()}
-function paint(first){const c={ex:0,fz:0,gone:0,cf:0};
-res.forEach(({r})=>{if(r.nf||r.miss!==undefined)c.gone++;else{r.kind==='exact'?c.ex++:c.fz++;if(r.conf)c.cf++}});
+function paint(first){const c={ex:0,fz:0,gone:0,cf:0,ai:0};
+res.forEach(({r})=>{if(r.nf||r.miss!==undefined){if(r.ai)c.ai++;else c.gone++}else{r.kind==='exact'?c.ex++:c.fz++;if(r.conf)c.cf++}});
 const key=res.map(({p,r})=>{const a=r.nf||r.miss!==undefined?(r.ai?aiShort(r.ai,p)+' 🤖':'?'):r.tf?r.tf:L5[r.top[0]]+(r.top.length>1?'/'+r.top.slice(1).map(i=>L5[i]).join('/'):'');return[p.n,a]});
-const msg=c.gone===0?'🎉 Semua soal ditemukan di bank soal.':`ℹ️ ${c.gone} soal tidak ditemukan di bank soal.`;
-let h=`<div class="score"><div class="sc ok"><b>🎯 ${c.ex}</b><span>PERSIS SAMA</span></div><div class="sc wa"><b>🧐 ${c.fz}</b><span>MIRIP</span></div><div class="sc no"><b>🤷 ${c.gone}</b><span>TIDAK ADA</span></div><div class="sc cf"><b>⚠️ ${c.cf}</b><span>KONFLIK</span></div></div><div class="note">📊 ${res.length} soal diperiksa: <b>${c.ex}</b> sama persis dengan bank soal, <b>${c.gone}</b> tidak ditemukan.<br>${msg}</div>`;
+const msg=c.gone===0&&c.ai===0?'🎉 Semua soal ditemukan di kisi-kisi.':c.gone===0?`🤖 ${c.ai} soal tidak ada di kisi-kisi dan dijawab AI.`:`ℹ️ ${c.gone} soal belum terjawab (tidak ada di kisi-kisi dan AI belum menjawab).`;
+let h=`<div class="score"><div class="sc ok"><b>🎯 ${c.ex}</b><span>KISI-KISI 100%</span></div><div class="sc ai"><b>🤖 ${c.ai}</b><span>DIJAWAB AI</span></div><div class="sc no"><b>🤷 ${c.gone}</b><span>BELUM ADA</span></div><div class="sc cf"><b>⚠️ ${c.cf}</b><span>KONFLIK</span></div></div><div class="note">📊 ${res.length} soal diperiksa: <b>${c.ex}</b> dijawab dari kisi-kisi (100% sama persis), <b>${c.ai}</b> oleh AI.<br>${msg}</div>`;
 h+='<div class="key">'+key.map(k=>`<span>${k[0]}. ${esc(k[1])}</span>`).join('')+'</div>';
 h+=res.map(({p,r})=>{const head=`<div class="no1">📝 SOAL ${p.n}</div><div class="q">${esc(p.stem)}</div>`;
 if((r.nf||r.miss!==undefined)&&r.ai)return aiCard(head,p,r);
-if(r.nf)return`<div class="card res no">${head}<div class="it"><div class="lt x">🤷</div><div><div class="at">Soal ini tidak ditemukan di bank soal</div><div class="meta">Periksa kembali kalimat soal atau tempel ulang dengan teks yang lengkap.</div></div></div></div>`;
+if(r.nf)return`<div class="card res no">${head}<div class="it"><div class="lt x">🤷</div><div><div class="at">Soal ini tidak ada di kisi-kisi</div><div class="meta">Periksa kembali kalimat soal atau tempel ulang dengan teks yang lengkap.</div></div></div></div>`;
 const tag=r.kind==='exact'?'<span class="badge ok">🎯 sama persis 100%</span>':`<span class="badge wa">🧐 mirip ${r.pct}%, mohon diperiksa kembali</span>`;
 const cf=r.conf?' <span class="badge wa">⚠️ konflik</span>':'';
 if(r.tf)return`<div class="card res ${r.conf?'wa':'ok'}">${head}<div class="it"><div class="lt ${r.conf?'w':''}">${r.tf==='Benar'?'✅':r.tf==='Salah'?'❌':'•'}</div><div><div class="at">${esc(r.tf)}</div>${tag}${cf}${r.conf?'<div class="meta">Versi lain di bank soal: '+esc(r.alt.join(', '))+'</div>':''}</div></div></div>`;
@@ -93,7 +93,7 @@ function aiCard(head,p,r){const a=r.ai,ix=CJA_AI.pick(a.jawaban,p.opts);
 const txt=ix.length?ix.map(i=>esc(p.opts[i])).join('  atau  '):esc(a.jawaban);
 const lt=ix.length?ix.map(i=>L5[i]).join('/'):'🤖';
 const src='🤖 dari AI, BUKAN dari kisi-kisi';
-return`<div class="card res wa">${head}<div class="it"><div class="lt w">${lt}</div><div><div class="at">🤖 ${txt}</div><span class="badge wa">${src} · yakin ${a.yakin}%</span>${a.alasan?'<div class="meta">'+esc(a.alasan)+'</div>':''}${r.miss!==undefined?'<div class="meta">Jawaban di kisi-kisi tidak cocok dengan pilihan: '+esc(r.miss)+'</div>':''}<div class="meta">Mohon diperiksa kembali.</div></div></div></div>`}
+return`<div class="card res ai">${head}<div class="it"><div class="lt ai">${lt}</div><div><div class="at">🤖 ${txt}</div><span class="badge ai">${src} · yakin ${a.yakin}%</span>${a.alasan?'<div class="meta">'+esc(a.alasan)+'</div>':''}${r.miss!==undefined?'<div class="meta">Jawaban di kisi-kisi tidak cocok dengan pilihan: '+esc(r.miss)+'</div>':''}<div class="meta">Mohon diperiksa kembali.</div></div></div></div>`}
 async function aiFill(){const mine=res,st=$('aistat'),todo=[];
 mine.forEach((x,i)=>{if(x.r.nf||x.r.miss!==undefined)todo.push(i)});
 if(!todo.length){st.hidden=true;return}

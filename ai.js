@@ -11,12 +11,12 @@
   var SYSTEM_PROMPT = [
     'Kamu adalah asisten yang menjawab soal ujian/latihan berbahasa Indonesia (pilihan ganda, benar/salah, dan isian singkat) untuk topik pelatihan kerja seperti ritel, gudang, distribusi, K3, dan operasional.',
     '',
-    'INPUT: JSON array. Setiap elemen: {"id", "soal", "opsi" (daftar "A. ...", boleh kosong), "referensi_kisi_kisi" (daftar soal mirip beserta "jawaban_kisi", boleh kosong)}.',
+    'INPUT: JSON array. Setiap elemen: {"id", "tipe" ("pilih_satu", "pilih_banyak", atau "isian"), "soal", "opsi" (daftar "A. ...", boleh kosong), "referensi_kisi_kisi" (daftar soal mirip beserta "jawaban_kisi", boleh kosong)}.',
     '',
     'ATURAN (urut prioritas):',
     '1. KISI-KISI ADALAH SUMBER UTAMA. Jika referensi_kisi_kisi berisi soal yang sama atau jelas membahas hal yang sama, jawab MENGIKUTI jawaban_kisi, walau menurutmu ada jawaban lain. Isi "sumber":"kisi".',
     '2. Jika referensi kosong atau tidak relevan, jawab memakai pengetahuanmu sendiri. Isi "sumber":"ai".',
-    '3. Pilihan ganda: jawab HANYA dengan satu huruf opsi yang tersedia (contoh "B"). Jangan menambah opsi baru. Jika soal meminta lebih dari satu jawaban, tulis huruf dipisah koma ("A,C").',
+    '3. tipe "pilih_satu": jawab HANYA satu huruf opsi yang tersedia (contoh "B"). tipe "pilih_banyak": tulis semua huruf yang benar, dipisah koma (contoh "A,C"). Jangan menambah opsi baru.',
     '4. Benar/Salah tanpa opsi: jawab "Benar" atau "Salah".',
     '5. Isian singkat: jawab sesingkat mungkin (kata atau angka saja).',
     '6. Jangan mengarang. Jika tidak yakin, tetap beri jawaban paling mungkin, tetapi isi "yakin" rendah (di bawah 50).',
@@ -75,15 +75,15 @@
   }
 
   /* items: [{id, stem, opts:[], ref:[{soal, opsi, jawaban_kisi}]}]  ->  [{id, jawaban, yakin, sumber, alasan}] */
-  async function ask(items, onProgress) {
+  async function ask(items, onProgress, onChunk) {
     var key = getKey();
     if (!key) throw new Error('API key belum diisi.');
-    var out = [], CH = 8;
+    var out = [], CH = 6;
     for (var s = 0; s < items.length; s += CH) {
       var chunk = items.slice(s, s + CH);
       var payload = chunk.map(function (x) {
         return {
-          id: x.id, soal: x.stem,
+          id: x.id, tipe: (x.opts && x.opts.length) ? (x.multi ? 'pilih_banyak' : 'pilih_satu') : 'isian', soal: x.stem,
           opsi: (x.opts || []).map(function (o, i) { return 'ABCDEFGH'.charAt(i) + '. ' + o; }),
           referensi_kisi_kisi: x.ref || []
         };
@@ -108,9 +108,12 @@
       var parts = (((j.candidates || [])[0] || {}).content || {}).parts || [];
       var txt = parts.filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('');
       var arr; try { arr = parseJson(txt); } catch (e) { throw new Error('Balasan AI tidak bisa dibaca. Coba lagi.'); }
+      var baru = [];
       arr.forEach(function (a) {
-        if (a && a.id != null && a.jawaban != null) out.push({ id: a.id, jawaban: String(a.jawaban), yakin: Math.max(0, Math.min(100, +a.yakin || 0)), sumber: a.sumber === 'kisi' ? 'kisi' : 'ai', alasan: String(a.alasan || '') });
+        if (a && a.id != null && a.jawaban != null) baru.push({ id: a.id, jawaban: String(a.jawaban), yakin: Math.max(0, Math.min(100, +a.yakin || 0)), sumber: a.sumber === 'kisi' ? 'kisi' : 'ai', alasan: String(a.alasan || '') });
       });
+      out = out.concat(baru);
+      if (onChunk) onChunk(baru);
       if (onProgress) onProgress(Math.min(s + CH, items.length), items.length);
     }
     return out;
