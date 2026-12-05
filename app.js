@@ -37,14 +37,15 @@ const top=sc.map((s,i)=>[s,i]).filter(x=>x[0]===mx).map(x=>x[1]);const alt=sc.ma
 return{kind,pct,top,alt,conf:top.length>1||alt.length>0,sure:kind==='exact'&&same&&!top.length>1&&!alt.length&&top.length===1,opts:p.opts}}
 let res=[];
 function run(){const t=$('q').value.trim();if(!t){$('out').innerHTML='<div class="empty">📋 Silakan tempel soal terlebih dahulu.</div>';return}
-const ps=parseAll(t);res=ps.map(p=>({p,r:solve(p)}));
-const c={ex:0,fz:0,gone:0,cf:0};
+const ps=parseAll(t);res=ps.map(p=>{let r=solve(p);if(r.kind==='fuzzy')r={nf:1};return{p,r}});paint(1);aiFill()}
+function paint(first){const c={ex:0,fz:0,gone:0,cf:0};
 res.forEach(({r})=>{if(r.nf||r.miss!==undefined)c.gone++;else{r.kind==='exact'?c.ex++:c.fz++;if(r.conf)c.cf++}});
-const key=res.map(({p,r})=>{const a=r.nf||r.miss!==undefined?'?':r.tf?r.tf:L5[r.top[0]]+(r.top.length>1?'/'+r.top.slice(1).map(i=>L5[i]).join('/'):'');return[p.n,a]});
+const key=res.map(({p,r})=>{const a=r.nf||r.miss!==undefined?(r.ai?aiShort(r.ai,p)+' 🤖':'?'):r.tf?r.tf:L5[r.top[0]]+(r.top.length>1?'/'+r.top.slice(1).map(i=>L5[i]).join('/'):'');return[p.n,a]});
 const msg=c.gone===0?'🎉 Semua soal ditemukan di bank soal.':`ℹ️ ${c.gone} soal tidak ditemukan di bank soal.`;
 let h=`<div class="score"><div class="sc ok"><b>🎯 ${c.ex}</b><span>PERSIS SAMA</span></div><div class="sc wa"><b>🧐 ${c.fz}</b><span>MIRIP</span></div><div class="sc no"><b>🤷 ${c.gone}</b><span>TIDAK ADA</span></div><div class="sc cf"><b>⚠️ ${c.cf}</b><span>KONFLIK</span></div></div><div class="note">📊 ${res.length} soal diperiksa: <b>${c.ex}</b> sama persis dengan bank soal, <b>${c.gone}</b> tidak ditemukan.<br>${msg}</div>`;
 h+='<div class="key">'+key.map(k=>`<span>${k[0]}. ${esc(k[1])}</span>`).join('')+'</div>';
 h+=res.map(({p,r})=>{const head=`<div class="no1">📝 SOAL ${p.n}</div><div class="q">${esc(p.stem)}</div>`;
+if((r.nf||r.miss!==undefined)&&r.ai)return aiCard(head,p,r);
 if(r.nf)return`<div class="card res no">${head}<div class="it"><div class="lt x">🤷</div><div><div class="at">Soal ini tidak ditemukan di bank soal</div><div class="meta">Periksa kembali kalimat soal atau tempel ulang dengan teks yang lengkap.</div></div></div></div>`;
 const tag=r.kind==='exact'?'<span class="badge ok">🎯 sama persis 100%</span>':`<span class="badge wa">🧐 mirip ${r.pct}%, mohon diperiksa kembali</span>`;
 const cf=r.conf?' <span class="badge wa">⚠️ konflik</span>':'';
@@ -52,7 +53,7 @@ if(r.tf)return`<div class="card res ${r.conf?'wa':'ok'}">${head}<div class="it">
 if(r.miss!==undefined)return`<div class="card res wa">${head}<div class="it"><div class="lt w">🤔</div><div><div class="at">Soal ditemukan, tetapi jawaban di bank soal tidak sesuai dengan pilihan yang tersedia</div><div class="meta">Jawaban di bank: ${esc(r.miss)}</div>${tag}</div></div></div>`;
 const L=r.top.map(j=>L5[j]).join(' / ');
 return`<div class="card res ${r.conf?'wa':'ok'}">${head}<div class="it"><div class="lt ${r.conf?'w':''}">${L}</div><div><div class="at">✅ ${r.top.map(j=>esc(r.opts[j])).join('  atau  ')}</div>${tag}${cf}${r.alt.length?'<div class="meta">Versi lain di bank soal: '+r.alt.map(j=>L5[j]+'. '+esc(r.opts[j])).join('; ')+'</div>':''}</div></div></div>`}).join('');
-$('out').innerHTML=h;$('out').scrollIntoView({behavior:'smooth',block:'start'})}
+$('out').innerHTML=h;if(first)$('out').scrollIntoView({behavior:'smooth',block:'start'})}
 $('go').onclick=run;$('clr').onclick=()=>{$('q').value='';$('out').innerHTML='';res=[]};
 $('cp').onclick=async()=>{const t=[...document.querySelectorAll('.key span')].map(x=>x.textContent).join('\n');try{await navigator.clipboard.writeText(t);$('cp').textContent='✅ Tersalin'}catch(e){$('cp').textContent='Gagal menyalin'}setTimeout(()=>$('cp').textContent='📑 Salin Kunci',1500)};
 
@@ -84,3 +85,27 @@ $('kwq').oninput=()=>{clearTimeout(kwT);kwT=setTimeout(()=>kwRender(false),250)}
 $('kwgo').onclick=()=>kwRender(false);
 $('kwclr').onclick=()=>{$('kwq').value='';kwRender(false)};
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));$('cek').hidden=b.dataset.t!=='cek';$('kw').hidden=b.dataset.t!=='kw';});
+
+
+/* ===== AI Gemini (cadangan, hanya untuk soal yang TIDAK ada di kisi-kisi) ===== */
+function aiShort(a,p){const ix=CJA_AI.pick(a.jawaban,p.opts);return ix.length?ix.map(i=>L5[i]).join('/'):a.jawaban}
+function aiCard(head,p,r){const a=r.ai,ix=CJA_AI.pick(a.jawaban,p.opts);
+const txt=ix.length?ix.map(i=>esc(p.opts[i])).join('  atau  '):esc(a.jawaban);
+const lt=ix.length?ix.map(i=>L5[i]).join('/'):'🤖';
+const src='🤖 dari AI, BUKAN dari kisi-kisi';
+return`<div class="card res wa">${head}<div class="it"><div class="lt w">${lt}</div><div><div class="at">🤖 ${txt}</div><span class="badge wa">${src} · yakin ${a.yakin}%</span>${a.alasan?'<div class="meta">'+esc(a.alasan)+'</div>':''}${r.miss!==undefined?'<div class="meta">Jawaban di kisi-kisi tidak cocok dengan pilihan: '+esc(r.miss)+'</div>':''}<div class="meta">Mohon diperiksa kembali.</div></div></div></div>`}
+async function aiFill(){const mine=res,st=$('aistat'),todo=[];
+mine.forEach((x,i)=>{if(x.r.nf||x.r.miss!==undefined)todo.push(i)});
+if(!todo.length){st.hidden=true;return}
+st.hidden=false;
+if(!CJA_AI.getKey()){st.innerHTML='🤖 '+todo.length+' soal tidak ada di kisi-kisi. Isi API key di <b>Pengaturan AI</b> (di bawah) agar dijawab AI.';return}
+st.textContent='🤖 Menanyakan AI untuk '+todo.length+' soal…';
+try{const items=todo.map(i=>{const p=mine[i].p,f=fuzzy(p,.35);return{id:i,stem:p.stem,opts:p.opts,ref:f.map(([j])=>({soal:B[j][0],opsi:B[j][1],jawaban_kisi:B[j][2].map(a=>a[0])}))}});
+const ans=await CJA_AI.ask(items,(d,t)=>{st.textContent='🤖 AI bekerja… '+d+'/'+t});
+ans.forEach(a=>{if(mine[a.id])mine[a.id].r.ai=a});
+st.textContent='🤖 AI menjawab '+ans.length+' dari '+todo.length+' soal yang tidak ada di kisi-kisi. Jawaban AI bertanda 🤖.';
+if(mine===res)paint(0)}catch(e){st.textContent='⚠️ '+e.message}}
+$('aikey').value=CJA_AI.getKey();$('aimodel').value=CJA_AI.getModel();
+$('aisave').onclick=()=>{CJA_AI.setKey($('aikey').value);CJA_AI.setModel($('aimodel').value);$('aimsg').textContent='✅ Tersimpan di perangkat ini.'};
+$('aitest').onclick=async()=>{CJA_AI.setKey($('aikey').value);CJA_AI.setModel($('aimodel').value);$('aimsg').textContent='⏳ Mengetes…';
+try{const r=await CJA_AI.ask([{id:0,stem:'Ibu kota Indonesia adalah ….',opts:['Bandung','Jakarta','Surabaya'],ref:[]}]);$('aimsg').textContent=r.length&&CJA_AI.pick(r[0].jawaban,['Bandung','Jakarta','Surabaya'])[0]===1?'✅ AI tersambung dan bekerja.':'⚠️ Tersambung, tetapi jawaban tes tidak sesuai.'}catch(e){$('aimsg').textContent='⚠️ '+e.message}};

@@ -12,11 +12,11 @@ if(!window.__cjaIdx){var exact=new Map(),inv=new Map(),toks=[];
 B.forEach(function(e,i){var k=N(e[0]);(exact.get(k)||exact.set(k,[]).get(k)).push(i);var t=new Set(k.split(' ').filter(function(w){return w.length>2}));toks.push(t);t.forEach(function(w){(inv.get(w)||inv.set(w,[]).get(w)).push(i)})});
 window.__cjaIdx={exact:exact,inv:inv,toks:toks}}
 var X=window.__cjaIdx;
-function fuzzy(p){var q=new Set(N(p.stem).split(' ').filter(function(w){return w.length>2}));if(!q.size)return[];var sc=new Map();
+function fuzzy(p,thr){thr=thr==null?.7:thr;var q=new Set(N(p.stem).split(' ').filter(function(w){return w.length>2}));if(!q.size)return[];var sc=new Map();
 q.forEach(function(w){var l=X.inv.get(w);if(!l)return;var idf=Math.log(1+B.length/l.length);l.forEach(function(i){sc.set(i,(sc.get(i)||0)+idf)})});
 var r=Array.from(sc.entries()).sort(function(a,b){return b[1]-a[1]}).slice(0,150).map(function(x){var i=x[0],t=X.toks[i],c=0;q.forEach(function(w){if(t.has(w))c++});var d=2*c/(q.size+t.size);
 if(p.opts.length&&B[i][1].length){var a=new Set(B[i][1].map(N));d=d*.8+.2*p.opts.filter(function(o){return a.has(N(o))}).length/Math.max(p.opts.length,B[i][1].length)}return[i,d]});
-return r.sort(function(a,b){return b[1]-a[1]}).filter(function(x){return x[1]>=.7}).slice(0,3)}
+return r.sort(function(a,b){return b[1]-a[1]}).filter(function(x){return x[1]>=thr}).slice(0,3)}
 function solve(p){var cands,kind,pct=100,ex=X.exact.get(N(p.stem));
 if(ex){cands=ex;kind='exact'}else{var f=fuzzy(p);if(!f.length)return{nf:1};cands=f.map(function(x){return x[0]});kind='fuzzy';pct=Math.round(f[0][1]*100)}
 var ok=optKey(p.opts);
@@ -42,13 +42,31 @@ var b=document.createElement('span');b.className='cja-badge';b.textContent=lette
 b.style.cssText='display:inline-block;min-width:30px;text-align:center;margin-right:8px;padding:2px 8px;border-radius:8px;color:#fff;background:'+(ok?'#15803d':'#b45309')+';font:800 18px system-ui,sans-serif';
 el.insertBefore(b,el.firstChild)}
 function dim(el){keep(el);el.style.cssText=(el.style.cssText||'')+';opacity:.4'}
-var qs=document.querySelectorAll('.que'),done=0,skip=0;
+function aiBox(q,els,opts,a){
+var ix=window.CJA_AI.pick(a.jawaban,opts),h,tag='🤖 dari AI, BUKAN dari kisi-kisi';
+ix.forEach(function(j){keep(els[j]);els[j].style.cssText=(els[j].style.cssText||'')+';background:#bfdbfe !important;outline:3px solid #1d4ed8;border-radius:10px;font-weight:700 !important;opacity:1 !important';
+var b=document.createElement('span');b.className='cja-badge';b.textContent=L[j]+' 🤖';b.style.cssText='display:inline-block;min-width:30px;text-align:center;margin-right:8px;padding:2px 8px;border-radius:8px;color:#fff;background:#1d4ed8;font:800 18px system-ui,sans-serif';els[j].insertBefore(b,els[j].firstChild)});
+var ans=ix.length?ix.map(function(j){return L[j]}).join(' / ')+'<br>'+ix.map(function(j){return opts[j]}).join('<br>'):a.jawaban;
+h='<div style="font-size:22px;font-weight:800;line-height:1.2">🤖 '+ans+'</div><div style="font-size:12px;font-weight:600;margin-top:6px;opacity:.85">'+tag+' · yakin '+a.yakin+'% · mohon diperiksa kembali</div>'+(a.alasan?'<div style="font-size:13px;margin-top:4px">'+a.alasan.replace(/[<>&]/g,'')+'</div>':'');
+var box=document.createElement('div');box.className='cja-box';
+box.style.cssText='margin:12px 0;padding:12px 14px;border-radius:12px;font:600 16px/1.4 system-ui,sans-serif;background:#dbeafe;color:#1e3a8a;border:2px solid #1d4ed8';
+box.innerHTML=h;var an=q.querySelector('.answer'),qt=q.querySelector('.qtext');(an||qt).parentNode.insertBefore(box,(an||qt).nextSibling)}
+function loadAI(){return window.CJA_AI?Promise.resolve():muatSkrip(BASE+'ai.js?v='+Date.now())}
+function aiRun(list){
+if(!list.length)return;
+loadAI().then(function(){var k=window.CJA_AI.getKey();return k?k:window.CJA_AI.dialogKey()}).then(function(k){
+if(!k){pesan('🤖 AI dilewati: API key belum diisi');return}
+pesan('🤖 Menanyakan AI untuk '+list.length+' soal…');
+var items=list.map(function(x,i){var f=fuzzy(x.p,.35);return{id:i,stem:x.p.stem,opts:x.p.opts,ref:f.map(function(y){var e=B[y[0]];return{soal:e[0],opsi:e[1],jawaban_kisi:e[2].map(function(a){return a[0]})}})}});
+return window.CJA_AI.ask(items).then(function(ans){ans.forEach(function(a){var x=list[a.id];if(x){cleanup(x.q);aiBox(x.q,x.els,x.p.opts,a)}});pesan('🤖 AI menjawab '+ans.length+' dari '+list.length+' soal yang tidak ada di kisi-kisi')})
+}).catch(function(e){pesan('🤖 '+(e&&e.message?e.message:'AI gagal'))})}
+var qs=document.querySelectorAll('.que'),done=0,skip=0,pending=[];
 qs.forEach(function(q){cleanup(q);
 var qt=q.querySelector('.qtext');if(!qt)return;
 var stem=qt.textContent.replace(/Pilih salah satu:?|Select one:?|Pilih satu atau lebih:?|Select one or more:?/gi,' ').replace(/\s+/g,' ').trim();
 var els=[],opts=[];getEls(q).forEach(function(el){var t=optText(el);if(t){els.push(el);opts.push(t)}});
 var r=solve({stem:stem,opts:opts});
-if(r.nf||r.miss||(r.kind!=='exact'&&r.pct<95)){skip++;return}
+if(r.nf||r.miss||r.kind!=='exact'){skip++;pending.push({q:q,els:els,p:{stem:stem,opts:opts}});return}
 var conf=r.conf,tie=r.top&&r.top.length>1,h;
 var tag=r.kind==='exact'?'\ud83c\udfaf sama persis':'\ud83e\uddd0 mirip '+r.pct+'%';
 if(r.txt!==undefined)h='<div style="font-size:24px;font-weight:800;line-height:1.2">\u2705 '+r.txt+'</div><div style="font-size:12px;font-weight:600;margin-top:6px;opacity:.85">'+tag+(conf?' \u00b7 \u26a0\ufe0f konflik':'')+'</div>';
@@ -58,9 +76,9 @@ h='<div style="font-size:24px;font-weight:800;line-height:1.2">\u2705 JAWABAN: '
 var box=document.createElement('div');box.className='cja-box';
 box.style.cssText='margin:12px 0;padding:12px 14px;border-radius:12px;font:600 16px/1.4 system-ui,sans-serif;'+(conf||r.kind!=='exact'?'background:#fef3c7;color:#92400e;border:2px solid #d97706':'background:#dcfce7;color:#14532d;border:2px solid #15803d');
 box.innerHTML=h;var an=q.querySelector('.answer');(an||qt).parentNode.insertBefore(box,(an||qt).nextSibling);done++});
-var t=document.createElement('div');t.textContent=qs.length?('\u2705 '+done+' soal ditampilkan jawabannya \u00b7 '+skip+' dilewati (tidak ada di bank soal)'):'Tidak ada soal yang terbaca di halaman ini';
+var t=document.createElement('div');t.textContent=qs.length?('\u2705 '+done+' soal ditampilkan jawabannya \u00b7 '+skip+' dilewati (tidak ada di kisi-kisi, diserahkan ke AI bila API key diisi)'):'Tidak ada soal yang terbaca di halaman ini';
 t.style.cssText='position:fixed;left:50%;bottom:30px;transform:translateX(-50%);z-index:2147483647;background:#111;color:#fff;padding:10px 16px;border-radius:99px;font:600 14px system-ui,sans-serif;max-width:90%;text-align:center';
-document.body.appendChild(t);setTimeout(function(){t.remove()},3000)}
+document.body.appendChild(t);setTimeout(function(){t.remove()},3000);aiRun(pending)}
 
 var KDF=200000;
 function b64(s){var bin=atob(s),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a}

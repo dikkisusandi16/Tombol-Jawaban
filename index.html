@@ -59,7 +59,13 @@ select{width:100%;background:var(--in);color:var(--tx);border:1px solid var(--bd
 <div id="cek">
 <div class="card"><label>📋 Tempel soal di sini (satu soal atau banyak soal sekaligus)</label><textarea id="q" rows="9" placeholder="SOAL 1&#10;Berikut ini yang merupakan penyebab barang rusak adalah….&#10;A. …&#10;B. …&#10;&#10;SOAL 2&#10;…"></textarea>
 <div class="row"><button class="btn" id="go">🚀 Cari Jawaban</button><button class="btn g" id="cp">📑 Salin Kunci</button><button class="btn g" id="clr">🧹 Bersihkan</button></div></div>
+<div class="note" id="aistat" hidden></div>
 <div id="out"></div>
+<details class="card"><summary style="font-weight:700;cursor:pointer">🤖 Pengaturan AI (Gemini)</summary>
+<p class="meta">Urutan jawaban: <b>kisi-kisi dulu</b>. Jawaban kisi-kisi hanya tampil bila soalnya sama persis (100%) dan tidak pernah diubah AI. AI hanya untuk soal yang tidak ada di kisi-kisi. API key disimpan hanya di perangkat ini.</p>
+<label>API key Google AI Studio</label><input id="aikey" type="password" autocomplete="off" placeholder="AIza...">
+<label style="margin-top:10px">Model</label><input id="aimodel" autocomplete="off" placeholder="gemini-2.5-flash">
+<div class="row"><button class="btn" id="aisave">💾 Simpan</button><button class="btn g" id="aitest">🧪 Tes</button></div><div class="meta" id="aimsg"></div></details>
 </div>
 <div id="kw" hidden>
 <div class="card"><label>🗝️ Masukkan kata kunci (sebagian kata juga dapat digunakan)</label><input id="kwq" type="search" autocomplete="off" placeholder="contoh: kapasitas tumpuk"><div class="row"><button class="btn" id="kwgo">🔎 Cari</button><button class="btn g" id="kwclr">🧹 Bersihkan</button></div></div>
@@ -68,6 +74,7 @@ select{width:100%;background:var(--in);color:var(--tx);border:1px solid var(--bd
 <p class="meta" style="text-align:center">🧠 Jawaban diambil dari bank soal gabungan. Tanda “konflik” berarti sumber di bank soal memberikan jawaban yang berbeda, mohon diperiksa kembali.</p>
 </div>
 <script src="bank.enc.js"></script>
+<script src="ai.js"></script>
 <script src="gate.js"></script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}</script>
 </body></html>
