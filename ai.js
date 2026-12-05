@@ -74,6 +74,25 @@
     return v;
   }
 
+  var FALLBACK = 'gemini-3.8-flash';
+  function tunggu(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  /* Coba model utama sampai 3x (jeda 2 dtk, 4 dtk) bila server sibuk (503/500/429); lalu model cadangan. */
+  async function kirim(body, key) {
+    var utama = getModel(), daftar = [utama, utama, utama];
+    if (utama !== FALLBACK) daftar.push(FALLBACK, FALLBACK);
+    var r;
+    for (var i = 0; i < daftar.length; i++) {
+      var m = daftar[i], b = JSON.parse(JSON.stringify(body));
+      if (!/^gemini-4/.test(m)) delete b.generationConfig.thinkingConfig;
+      r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(b)
+      });
+      if (r.ok || (r.status !== 503 && r.status !== 500 && r.status !== 429)) return r;
+      await tunggu(i < 2 ? 2000 * (i + 1) : 1500);
+    }
+    return r;
+  }
+
   /* items: [{id, stem, opts:[], ref:[{soal, opsi, jawaban_kisi}]}]  ->  [{id, jawaban, yakin, sumber, alasan}] */
   async function ask(items, onProgress, onChunk) {
     var key = getKey();
@@ -94,14 +113,13 @@
         generationConfig: { temperature: 0, responseMimeType: 'application/json' }
       };
       if (/^gemini-4/.test(getModel())) body.generationConfig.thinkingConfig = { thinkingLevel: 'MEDIUM' };
-      var r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(getModel()) + ':generateContent', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body)
-      });
+      var r = await kirim(body, key);
       if (!r.ok) {
         var msg = ''; try { msg = (await r.json()).error.message; } catch (e) {}
-        if (r.status === 429) throw new Error('Kuota AI habis atau terlalu cepat (429). Tunggu sebentar lalu coba lagi.');
+        if (r.status === 429) throw new Error('Kuota AI habis atau terlalu cepat (429). Tunggu sebentar lalu tekan Coba lagi.');
         if ((r.status === 400 && /api key/i.test(msg)) || r.status === 401 || r.status === 403) { throw new Error('API key ditolak oleh Google (' + r.status + '): ' + (msg || 'tanpa pesan').slice(0, 140)); }
         if (r.status === 404) throw new Error('Model "' + getModel() + '" tidak ditemukan. Ganti nama model di pengaturan.');
+        if (r.status === 503 || r.status === 500) throw new Error('Server Gemini sedang sibuk (' + r.status + '). Sudah dicoba beberapa kali, tekan Coba lagi sebentar lagi.');
         throw new Error('AI error ' + r.status + (msg ? ': ' + msg.slice(0, 120) : ''));
       }
       var j = await r.json();
